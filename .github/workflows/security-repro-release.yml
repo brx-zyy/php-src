@@ -5,7 +5,7 @@ on:
     branches:
       - 'security-repro/phpqueue-unserialize-reentrancy'
     paths:
-      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php'
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_release.php'
       - '.github/workflows/security-repro-release.yml'
   workflow_dispatch:
 
@@ -48,9 +48,9 @@ jobs:
             log="/tmp/priorityqueue-release-${mode}.log"
             set +e
             if [ "$mode" = "default" ]; then
-              sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php > "$log" 2>&1
+              sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_release.php > "$log" 2>&1
             else
-              USE_ZEND_ALLOC=0 sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php > "$log" 2>&1
+              USE_ZEND_ALLOC=0 sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_release.php > "$log" 2>&1
             fi
             status=$?
             set -e
