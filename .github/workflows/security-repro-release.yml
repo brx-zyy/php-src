@@ -1,0 +1,59 @@
+name: Security reproducer release-build observation
+
+on:
+  push:
+    branches:
+      - 'security-repro/phpqueue-unserialize-reentrancy'
+    paths:
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php'
+      - '.github/workflows/security-repro-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-repro-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release-build-observation:
+    name: Observe affected paths without ASan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out research branch
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf bison re2c pkg-config
+
+      - name: Generate build system
+        run: ./buildconf --force
+
+      - name: Configure release PHP
+        run: ./configure --disable-all --enable-cli
+
+      - name: Build PHP
+        run: make -j2
+
+      - name: Observe default and system allocator behavior
+        shell: bash
+        run: |
+          for mode in default zend-disabled; do
+            log="/tmp/priorityqueue-release-${mode}.log"
+            set +e
+            if [ "$mode" = "default" ]; then
+              sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php > "$log" 2>&1
+            else
+              USE_ZEND_ALLOC=0 sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php > "$log" 2>&1
+            fi
+            status=$?
+            set -e
+            echo "===== allocator mode: $mode; exit status: $status ====="
+            cat "$log"
+          done
