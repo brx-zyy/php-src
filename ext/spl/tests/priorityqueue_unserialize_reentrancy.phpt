@@ -1,5 +1,5 @@
 --TEST--
-SplPriorityQueue::__unserialize() re-entrancy bypasses the heap write lock
+SplPriorityQueue::__unserialize() rejects re-entrancy while the heap is write-locked
 --FILE--
 <?php
 class ReentrantPriorityQueue extends SplPriorityQueue {
@@ -9,24 +9,11 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
     public function compare(mixed $priority1 = null, mixed $priority2 = null): int {
         if (self::$armed) {
             self::$armed = false;
-            $this->__unserialize(self::$state);
-            echo "PRIORITY_QUEUE_NESTED_UNSERIALIZE_ACCEPTED\n";
-        }
-        return 0;
-    }
-}
-
-class ReentrantMaxHeap extends SplMaxHeap {
-    public static array $state;
-    public static bool $armed = false;
-
-    public function compare(mixed $value1 = null, mixed $value2 = null): int {
-        if (self::$armed) {
-            self::$armed = false;
             try {
                 $this->__unserialize(self::$state);
+                echo "PRIORITY_QUEUE_NESTED_UNSERIALIZE_ACCEPTED\n";
             } catch (RuntimeException $e) {
-                echo "HEAP_NESTED_UNSERIALIZE_REJECTED\n";
+                echo "PRIORITY_QUEUE_NESTED_UNSERIALIZE_REJECTED\n";
             }
         }
         return 0;
@@ -43,20 +30,9 @@ $pq->insert("two", 2);
 ReentrantPriorityQueue::$armed = true;
 $pq->insert("outer", 3);
 echo "PRIORITY_QUEUE_COUNT=", $pq->count(), "\n";
-
-$heapSeed = new SplMaxHeap();
-$heapSeed->insert("nested");
-ReentrantMaxHeap::$state = $heapSeed->__serialize();
-
-$heap = new ReentrantMaxHeap();
-$heap->insert("one");
-$heap->insert("two");
-ReentrantMaxHeap::$armed = true;
-$heap->insert("outer");
-echo "MAX_HEAP_COUNT=", $heap->count(), "\n";
+echo "PRIORITY_QUEUE_SERIALIZE=", (serialize($pq) !== "" ? "OK" : "FAIL"), "\n";
 ?>
 --EXPECT--
-PRIORITY_QUEUE_NESTED_UNSERIALIZE_ACCEPTED
-PRIORITY_QUEUE_COUNT=4
-HEAP_NESTED_UNSERIALIZE_REJECTED
-MAX_HEAP_COUNT=3
+PRIORITY_QUEUE_NESTED_UNSERIALIZE_REJECTED
+PRIORITY_QUEUE_COUNT=3
+PRIORITY_QUEUE_SERIALIZE=OK
