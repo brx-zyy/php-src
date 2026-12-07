@@ -296,16 +296,16 @@ static bool dom_is_pre_insert_valid_without_step_1(php_libxml_ref_obj *document,
 		return false;
 	}
 
+	/* A DocumentType may only be inserted into a Document, including in legacy DOM mode. */
+	if (!parent_is_document && node->type == XML_DTD_NODE) {
+		php_dom_throw_error_with_message(HIERARCHY_REQUEST_ERR, "Cannot insert a document type into anything other than a document", /* strict */ true);
+		return false;
+	}
+
 	if (php_dom_follow_spec_doc_ref(document)) {
 		/* 5. If either node is a Text node and parent is a document... */
 		if (parent_is_document && (node->type == XML_TEXT_NODE || node->type == XML_CDATA_SECTION_NODE)) {
 			php_dom_throw_error_with_message(HIERARCHY_REQUEST_ERR, "Cannot insert text as a child of a document", /* strict */ true);
-			return false;
-		}
-
-		/* 5. ..., or node is a doctype and parent is not a document, then throw a "HierarchyRequestError" DOMException. */
-		if (!parent_is_document && node->type == XML_DTD_NODE) {
-			php_dom_throw_error_with_message(HIERARCHY_REQUEST_ERR, "Cannot insert a document type into anything other than a document", /* strict */ true);
 			return false;
 		}
 
