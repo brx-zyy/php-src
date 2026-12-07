@@ -31,7 +31,7 @@ ReentrantPriorityQueue::$armed = true;
 $q->insert("outer", 100);
 echo "COUNT_AFTER_REENTRY=", $q->count(), "\n";
 
-/* With count == 65 and max_size == 64, extraction reads element[64]. */
+/* This extraction is the memory-safety trigger after the re-entrant insert. */
 $q->extract();
 ?>
 --EXPECT--
