@@ -30,6 +30,11 @@ jobs:
     steps:
       - name: Check out PR source
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Verify fork branch matrix
+        run: php .github/matrix.php workflow_dispatch 1 master '[]' 'brx-zyy/php-src'
 
       - name: Install build dependencies
         run: |
