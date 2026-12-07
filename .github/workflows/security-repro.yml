@@ -1,6 +1,12 @@
 name: Security reproducer
 
 on:
+  push:
+    branches:
+      - 'security-repro/**'
+    paths:
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt'
+      - '.github/workflows/security-repro.yml'
   pull_request:
     branches:
       - master
