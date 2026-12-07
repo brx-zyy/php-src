@@ -33,12 +33,6 @@ jobs:
         with:
           fetch-depth: 1
 
-      - name: Fetch fork default branch for matrix check
-        run: git fetch --no-tags --depth=1 origin master:refs/remotes/origin/master
-
-      - name: Verify fork branch matrix
-        run: php .github/matrix.php workflow_dispatch 1 master '[]' 'brx-zyy/php-src'
-
       - name: Install build dependencies
         run: |
           sudo apt-get update
@@ -48,10 +42,12 @@ jobs:
         run: ./buildconf --force
 
       - name: Configure PHP
-        run: ./configure --disable-all --enable-cli --enable-spl --enable-debug
+        run: ./configure --disable-all --enable-cli --enable-spl --enable-debug --enable-address-sanitizer
 
       - name: Build PHP
         run: make -j2
 
-      - name: Run focused PHPT
+      - name: Run focused PHPT under AddressSanitizer
+        env:
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
         run: sapi/cli/php run-tests.php -q ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt
