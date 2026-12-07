@@ -6,12 +6,14 @@ on:
       - 'security-repro/**'
     paths:
       - 'ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt'
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php'
       - '.github/workflows/security-repro.yml'
   pull_request:
     branches:
       - master
     paths:
       - 'ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt'
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php'
       - '.github/workflows/security-repro.yml'
   workflow_dispatch:
 
@@ -24,7 +26,7 @@ concurrency:
 
 jobs:
   spl-priorityqueue-reproducer:
-    name: SplPriorityQueue re-entrancy PHPT
+    name: SplPriorityQueue re-entrancy ASan reproducer
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -41,13 +43,25 @@ jobs:
       - name: Generate build system
         run: ./buildconf --force
 
-      - name: Configure PHP
+      - name: Configure PHP with AddressSanitizer
         run: ./configure --disable-all --enable-cli --enable-spl --enable-debug --enable-address-sanitizer
 
       - name: Build PHP
         run: make -j2
 
-      - name: Run focused PHPT under AddressSanitizer
-        env:
-          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
-        run: sapi/cli/php run-tests.php -q ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt
+      - name: Require heap-buffer-overflow from the reproducer
+        shell: bash
+        run: |
+          set +e
+          ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:halt_on_error=1 \
+            sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php \
+            > /tmp/priorityqueue-asan.log 2>&1
+          status=$?
+          set -e
+          cat /tmp/priorityqueue-asan.log
+          if grep -q "ERROR: AddressSanitizer: heap-buffer-overflow" /tmp/priorityqueue-asan.log; then
+            echo "Confirmed: AddressSanitizer detected the out-of-bounds heap read."
+          else
+            echo "Expected heap-buffer-overflow was not detected (exit status: $status)." >&2
+            exit 1
+          fi
