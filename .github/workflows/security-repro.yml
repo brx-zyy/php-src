@@ -7,6 +7,7 @@ on:
     paths:
       - 'ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt'
       - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php'
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_matrix.php'
       - '.github/workflows/security-repro.yml'
   pull_request:
     branches:
@@ -14,6 +15,7 @@ on:
     paths:
       - 'ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt'
       - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php'
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy_matrix.php'
       - '.github/workflows/security-repro.yml'
   workflow_dispatch:
 
@@ -68,3 +70,24 @@ jobs:
             echo "Expected heap-buffer-overflow was not detected (exit status: $status)." >&2
             exit 1
           fi
+
+      - name: Probe additional out-of-bounds access paths
+        shell: bash
+        run: |
+          set +e
+          for trigger in debug clone extract iterate gc; do
+            log="/tmp/priorityqueue-${trigger}.log"
+            USE_ZEND_ALLOC=0 ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:halt_on_error=1 \
+              sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_matrix.php "$trigger" \
+              > "$log" 2>&1
+            status=$?
+            if grep -q "ERROR: AddressSanitizer:" "$log"; then
+              echo "$trigger: sanitizer detected a memory error"
+              grep -m1 "ERROR: AddressSanitizer:" "$log"
+              grep -m1 "SUMMARY: AddressSanitizer:" "$log"
+            else
+              echo "$trigger: no ASan diagnostic (exit status: $status)"
+              grep -E "COUNT_AFTER_OUTER_INSERT|TRIGGER_RETURNED|Fatal error|Uncaught" "$log" | tail -5
+            fi
+          done
+          exit 0
