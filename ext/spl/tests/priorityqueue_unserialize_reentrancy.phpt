@@ -6,7 +6,7 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
     public static array $state;
     public static bool $armed = false;
 
-    public function compare(mixed $priority1, mixed $priority2): int {
+    public function compare(mixed $priority1 = null, mixed $priority2 = null): int {
         if (self::$armed) {
             self::$armed = false;
             $this->__unserialize(self::$state);
