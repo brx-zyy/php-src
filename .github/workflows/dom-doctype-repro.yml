@@ -6,6 +6,7 @@ on:
       - 'security-repro/dom-doctype-legacy-insertion'
     paths:
       - 'ext/dom/tests/doctype_legacy_insert_uaf.phpt'
+      - 'ext/dom/tests/doctype_legacy_remove_uaf.phpt'
       - '.github/workflows/dom-doctype-repro.yml'
   workflow_dispatch:
 
@@ -64,4 +65,4 @@ jobs:
         env:
           LD_LIBRARY_PATH: /tmp/libxml2-asan/lib
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
-        run: sapi/cli/php -n run-tests.php -q ext/dom/tests/doctype_legacy_insert_uaf.phpt
+        run: sapi/cli/php -n run-tests.php -q ext/dom/tests/doctype_legacy_insert_uaf.phpt ext/dom/tests/doctype_legacy_remove_uaf.phpt
