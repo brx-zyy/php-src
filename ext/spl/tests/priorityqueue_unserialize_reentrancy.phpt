@@ -1,5 +1,5 @@
 --TEST--
-SplPriorityQueue::__unserialize() re-entrancy can exceed the fixed heap capacity
+SplPriorityQueue::__unserialize() re-entrancy bypasses the heap write lock
 --FILE--
 <?php
 class ReentrantPriorityQueue extends SplPriorityQueue {
@@ -22,7 +22,7 @@ $seed->insert("nested", 1);
 ReentrantPriorityQueue::$state = $seed->__serialize();
 
 $q = new ReentrantPriorityQueue();
-/* Fill the default 64-slot allocation without triggering re-entrancy. */
+/* Leave one slot available in the initial 64-element allocation. */
 for ($i = 0; $i < 63; $i++) {
     $q->insert("item-$i", $i);
 }
@@ -31,7 +31,8 @@ ReentrantPriorityQueue::$armed = true;
 $q->insert("outer", 100);
 echo "COUNT_AFTER_REENTRY=", $q->count(), "\n";
 
-/* This extraction is the memory-safety trigger after the re-entrant insert. */
+/* Keep this PHPT focused on the observable count invariant. The ASan script
+ * separately triggers the out-of-bounds read through __serialize(). */
 $q->extract();
 ?>
 --EXPECT--
