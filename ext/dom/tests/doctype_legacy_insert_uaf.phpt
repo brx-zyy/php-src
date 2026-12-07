@@ -1,21 +1,37 @@
 --TEST--
-Legacy DOM: inserting a DocumentType under an element leaves a stale DTD child pointer during document destruction
+Legacy DOM: DocumentType insertion and removal corrupts DTD ownership during teardown
 --EXTENSIONS--
 dom
 --FILE--
 <?php
-$doc = new DOMDocument();
-$doc->loadXML('<!DOCTYPE root [<!ENTITY probe "value">]><root/>');
+function run_case(): void
+{
+    $doc = new DOMDocument();
+    $doc->loadXML('<!DOCTYPE root [<!ENTITY probe "value">]><root/>');
 
-$doctype = $doc->doctype;
-$root = $doc->documentElement;
+    $doctype = $doc->doctype;
+    $root = $doc->documentElement;
 
-/* Legacy DOM accepts this insertion, although a DocumentType belongs to a Document. */
-$root->appendChild($doctype);
+    /* Legacy DOM accepts a DocumentType under an element. */
+    $root->appendChild($doctype);
 
-unset($doctype, $root, $doc);
-gc_collect_cycles();
+    /* The DTD's parent pointer now incorrectly says that it belongs to the document. */
+    if ($doctype->parentNode !== $doc) {
+        echo "unexpected-parent\n";
+        return;
+    }
 
+    /* This appears valid through parentNode, but the DTD is still linked under $root. */
+    $doc->removeChild($doctype);
+
+    /* Releasing the now-unlinked DTD wrapper may free storage still referenced by the tree. */
+    unset($doctype);
+
+    unset($root, $doc);
+    gc_collect_cycles();
+}
+
+run_case();
 echo "completed\n";
 ?>
 --EXPECT--
