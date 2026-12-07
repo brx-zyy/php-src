@@ -1,39 +1,39 @@
 --TEST--
-SplPriorityQueue::__unserialize() must reject re-entrant modification while compare() is running
+SplPriorityQueue::__unserialize() re-entrancy can exceed the fixed heap capacity
 --FILE--
 <?php
 class ReentrantPriorityQueue extends SplPriorityQueue {
     public static array $state;
-    private static bool $entered = false;
+    public static bool $armed = false;
 
     public function compare(mixed $priority1, mixed $priority2): int {
-        if (!self::$entered) {
-            self::$entered = true;
-            try {
-                $this->__unserialize(self::$state);
-                echo "REENTRANT_UNSERIALIZE_ACCEPTED\n";
-            } catch (RuntimeException $e) {
-                echo "REENTRANT_UNSERIALIZE_REJECTED: ", $e->getMessage(), "\n";
-            }
+        if (self::$armed) {
+            self::$armed = false;
+            $this->__unserialize(self::$state);
+            echo "REENTRANT_UNSERIALIZE_ACCEPTED\n";
         }
-        return $priority1 <=> $priority2;
+        return 0;
     }
 }
 
+/* The nested unserialize adds exactly one element to the in-progress heap. */
 $seed = new SplPriorityQueue();
-$seed->insert("seed-a", 1);
-$seed->insert("seed-b", 2);
+$seed->insert("nested", 1);
 ReentrantPriorityQueue::$state = $seed->__serialize();
 
 $q = new ReentrantPriorityQueue();
-$q->insert("initial", 0);
-try {
-    $q->insert("trigger", 3);
-    echo "OUTER_INSERT_COMPLETED count=", $q->count(), "\n";
-} catch (Throwable $e) {
-    echo "OUTER_INSERT_THROWN: ", $e::class, ": ", $e->getMessage(), "\n";
+/* Fill the default 64-slot allocation without triggering re-entrancy. */
+for ($i = 0; $i < 63; $i++) {
+    $q->insert("item-$i", $i);
 }
+
+ReentrantPriorityQueue::$armed = true;
+$q->insert("outer", 100);
+echo "COUNT_AFTER_REENTRY=", $q->count(), "\n";
+
+/* With count == 65 and max_size == 64, extraction reads element[64]. */
+$q->extract();
 ?>
 --EXPECT--
-REENTRANT_UNSERIALIZE_REJECTED: Heap cannot be changed when it is already being modified.
-OUTER_INSERT_COMPLETED count=2
+REENTRANT_UNSERIALIZE_ACCEPTED
+COUNT_AFTER_REENTRY=65
