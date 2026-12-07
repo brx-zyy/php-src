@@ -6,8 +6,12 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
     public function compare(mixed $priority1 = null, mixed $priority2 = null): int {
         if (self::$armed) {
             self::$armed = false;
-            $this->__unserialize(self::$state);
-            echo "NESTED_UNSERIALIZE_RETURNED count=", $this->count(), "\n";
+            try {
+                $this->__unserialize(self::$state);
+                echo "NESTED_UNSERIALIZE_ACCEPTED\n";
+            } catch (RuntimeException $e) {
+                echo "NESTED_UNSERIALIZE_REJECTED\n";
+            }
         }
         return 0;
     }
@@ -25,7 +29,5 @@ for ($i = 0; $i < 63; $i++) {
 ReentrantPriorityQueue::$armed = true;
 $q->insert("outer", 100);
 echo "COUNT_AFTER_OUTER_INSERT=", $q->count(), "\n";
-
-/* __serialize() walks every element using heap->count. */
 serialize($q);
 echo "SERIALIZE_RETURNED_WITHOUT_ASAN\n";
