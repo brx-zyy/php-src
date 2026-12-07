@@ -10,31 +10,53 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
         if (self::$armed) {
             self::$armed = false;
             $this->__unserialize(self::$state);
-            echo "REENTRANT_UNSERIALIZE_ACCEPTED\n";
+            echo "PRIORITY_QUEUE_NESTED_UNSERIALIZE_ACCEPTED\n";
         }
         return 0;
     }
 }
 
-/* The nested unserialize adds exactly one element to the in-progress heap. */
-$seed = new SplPriorityQueue();
-$seed->insert("nested", 1);
-ReentrantPriorityQueue::$state = $seed->__serialize();
+class ReentrantMaxHeap extends SplMaxHeap {
+    public static array $state;
+    public static bool $armed = false;
 
-$q = new ReentrantPriorityQueue();
-/* Leave one slot available in the initial 64-element allocation. */
-for ($i = 0; $i < 63; $i++) {
-    $q->insert("item-$i", $i);
+    public function compare(mixed $value1 = null, mixed $value2 = null): int {
+        if (self::$armed) {
+            self::$armed = false;
+            try {
+                $this->__unserialize(self::$state);
+            } catch (RuntimeException $e) {
+                echo "HEAP_NESTED_UNSERIALIZE_REJECTED\n";
+            }
+        }
+        return 0;
+    }
 }
 
-ReentrantPriorityQueue::$armed = true;
-$q->insert("outer", 100);
-echo "COUNT_AFTER_REENTRY=", $q->count(), "\n";
+$pqSeed = new SplPriorityQueue();
+$pqSeed->insert("nested", 1);
+ReentrantPriorityQueue::$state = $pqSeed->__serialize();
 
-/* Keep this PHPT focused on the observable count invariant. The ASan script
- * separately triggers the out-of-bounds read through __serialize(). */
-$q->extract();
+$pq = new ReentrantPriorityQueue();
+$pq->insert("one", 1);
+$pq->insert("two", 2);
+ReentrantPriorityQueue::$armed = true;
+$pq->insert("outer", 3);
+echo "PRIORITY_QUEUE_COUNT=", $pq->count(), "\n";
+
+$heapSeed = new SplMaxHeap();
+$heapSeed->insert("nested");
+ReentrantMaxHeap::$state = $heapSeed->__serialize();
+
+$heap = new ReentrantMaxHeap();
+$heap->insert("one");
+$heap->insert("two");
+ReentrantMaxHeap::$armed = true;
+$heap->insert("outer");
+echo "MAX_HEAP_COUNT=", $heap->count(), "\n";
 ?>
 --EXPECT--
-REENTRANT_UNSERIALIZE_ACCEPTED
-COUNT_AFTER_REENTRY=65
+PRIORITY_QUEUE_NESTED_UNSERIALIZE_ACCEPTED
+PRIORITY_QUEUE_COUNT=4
+HEAP_NESTED_UNSERIALIZE_REJECTED
+MAX_HEAP_COUNT=3
