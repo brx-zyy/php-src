@@ -1,0 +1,36 @@
+name: F3 GC destructor Fiber reproducer
+
+on:
+  push:
+    branches:
+      - 'security-repro/f3-gc-destructor-fiber'
+    paths:
+      - 'Zend/tests/gc_destructor_fiber_suspension.phpt'
+      - '.github/workflows/f3-gc-destructor-fiber.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: f3-gc-destructor-fiber-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  reproduce:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf bison re2c pkg-config
+      - name: Generate build system
+        run: ./buildconf --force
+      - name: Configure PHP with debug assertions
+        run: ./configure --disable-all --enable-cli --enable-debug
+      - name: Build PHP
+        run: make -j2
+      - name: Run focused PHPT
+        run: sapi/cli/php run-tests.php -q Zend/tests/gc_destructor_fiber_suspension.phpt
