@@ -63,7 +63,7 @@ jobs:
             > /tmp/priorityqueue-fixed-asan.log 2>&1
           cat /tmp/priorityqueue-fixed-asan.log
           grep -q "NESTED_UNSERIALIZE_REJECTED" /tmp/priorityqueue-fixed-asan.log
-          grep -q "COUNT_AFTER_OUTER_INSERT=64" /tmp/priorityqueue-fixed-asan.log
+          grep -q "COUNT_AFTER_UNSERIALIZE=64" /tmp/priorityqueue-fixed-asan.log
           grep -q "SERIALIZE_RETURNED_WITHOUT_ASAN" /tmp/priorityqueue-fixed-asan.log
           if grep -q "ERROR: AddressSanitizer:" /tmp/priorityqueue-fixed-asan.log; then
             echo "Unexpected ASan error after the write-lock fix." >&2
