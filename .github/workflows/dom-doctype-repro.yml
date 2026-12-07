@@ -3,7 +3,7 @@ name: DOM DocumentType legacy insertion ASan reproducer
 on:
   push:
     branches:
-      - 'security-repro/dom-doctype-legacy-insertion'
+      - 'security-repro/dom-doctype-*'
     paths:
       - 'ext/dom/tests/doctype_legacy_insert_uaf.phpt'
       - '.github/workflows/dom-doctype-repro.yml'
