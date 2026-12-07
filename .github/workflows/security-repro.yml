@@ -1,0 +1,43 @@
+name: Security reproducer
+
+on:
+  pull_request:
+    branches:
+      - master
+    paths:
+      - 'ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt'
+      - '.github/workflows/security-repro.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-repro-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spl-priorityqueue-reproducer:
+    name: SplPriorityQueue re-entrancy PHPT
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out PR source
+        uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf bison re2c pkg-config
+
+      - name: Generate build system
+        run: ./buildconf --force
+
+      - name: Configure PHP
+        run: ./configure --disable-all --enable-cli --enable-spl --enable-debug
+
+      - name: Build PHP
+        run: make -j2
+
+      - name: Run focused PHPT
+        run: sapi/cli/php run-tests.php -q ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt
