@@ -302,6 +302,15 @@ static bool dom_is_pre_insert_valid_without_step_1(php_libxml_ref_obj *document,
 		return false;
 	}
 
+	if (!parent_is_document && node->type == XML_DOCUMENT_FRAG_NODE) {
+		for (xmlNodePtr child = node->children; child != NULL; child = child->next) {
+			if (child->type == XML_DTD_NODE) {
+				php_dom_throw_error_with_message(HIERARCHY_REQUEST_ERR, "Cannot insert a document type into anything other than a document", /* strict */ true);
+				return false;
+			}
+		}
+	}
+
 	if (php_dom_follow_spec_doc_ref(document)) {
 		/* 5. If either node is a Text node and parent is a document... */
 		if (parent_is_document && (node->type == XML_TEXT_NODE || node->type == XML_CDATA_SECTION_NODE)) {
