@@ -49,6 +49,9 @@ jobs:
       - name: Build PHP
         run: make -j2
 
+      - name: Run focused SPL regression test
+        run: make test TESTS=ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt NO_INTERACTION=1 REPORT_EXIT_STATUS=1
+
       - name: Require heap-buffer-overflow from the reproducer
         shell: bash
         run: |
