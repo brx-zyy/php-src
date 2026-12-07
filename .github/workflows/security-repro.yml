@@ -54,40 +54,18 @@ jobs:
       - name: Run focused SPL regression test
         run: make test TESTS=ext/spl/tests/priorityqueue_unserialize_reentrancy.phpt NO_INTERACTION=1 REPORT_EXIT_STATUS=1
 
-      - name: Require heap-buffer-overflow from the reproducer
+      - name: Verify write-lock fix under AddressSanitizer
         shell: bash
         run: |
-          set +e
+          set -e
           USE_ZEND_ALLOC=0 ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:halt_on_error=1 \
             sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php \
-            > /tmp/priorityqueue-asan.log 2>&1
-          status=$?
-          set -e
-          cat /tmp/priorityqueue-asan.log
-          if grep -q "ERROR: AddressSanitizer: heap-buffer-overflow" /tmp/priorityqueue-asan.log; then
-            echo "Confirmed: AddressSanitizer detected the out-of-bounds heap read."
-          else
-            echo "Expected heap-buffer-overflow was not detected (exit status: $status)." >&2
+            > /tmp/priorityqueue-fixed-asan.log 2>&1
+          cat /tmp/priorityqueue-fixed-asan.log
+          grep -q "NESTED_UNSERIALIZE_REJECTED" /tmp/priorityqueue-fixed-asan.log
+          grep -q "COUNT_AFTER_OUTER_INSERT=64" /tmp/priorityqueue-fixed-asan.log
+          grep -q "SERIALIZE_RETURNED_WITHOUT_ASAN" /tmp/priorityqueue-fixed-asan.log
+          if grep -q "ERROR: AddressSanitizer:" /tmp/priorityqueue-fixed-asan.log; then
+            echo "Unexpected ASan error after the write-lock fix." >&2
             exit 1
           fi
-
-      - name: Probe additional out-of-bounds access paths
-        shell: bash
-        run: |
-          set +e
-          for trigger in debug clone extract iterate gc; do
-            log="/tmp/priorityqueue-${trigger}.log"
-            USE_ZEND_ALLOC=0 ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:halt_on_error=1 \
-              sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_matrix.php "$trigger" \
-              > "$log" 2>&1
-            status=$?
-            if grep -q "ERROR: AddressSanitizer:" "$log"; then
-              echo "$trigger: sanitizer detected a memory error"
-              grep -m1 "ERROR: AddressSanitizer:" "$log"
-              grep -m1 "SUMMARY: AddressSanitizer:" "$log"
-            else
-              echo "$trigger: no ASan diagnostic (exit status: $status)"
-              grep -E "COUNT_AFTER_OUTER_INSERT|TRIGGER_RETURNED|Fatal error|Uncaught" "$log" | tail -5
-            fi
-          done
-          exit 0
