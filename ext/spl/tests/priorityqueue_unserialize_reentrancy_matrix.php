@@ -5,7 +5,7 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
     public mixed $cycle = null;
 
     public function compare(mixed $priority1 = null, mixed $priority2 = null): int {
-        if (self::$armed) {
+        if (self::$armed && $this->count() === 63) {
             self::$armed = false;
             $this->__unserialize(self::$state);
             echo "NESTED_UNSERIALIZE_RETURNED count=", $this->count(), "\n";
@@ -15,18 +15,19 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
 }
 
 $trigger = $argv[1] ?? "serialize";
-$seed = new SplPriorityQueue();
-$seed->insert("nested", 1);
-ReentrantPriorityQueue::$state = $seed->__serialize();
+$nestedSeed = new SplPriorityQueue();
+$nestedSeed->insert("nested", 1);
+ReentrantPriorityQueue::$state = $nestedSeed->__serialize();
 
-$q = new ReentrantPriorityQueue();
-for ($i = 0; $i < 63; $i++) {
-    $q->insert("item-$i", $i);
+$seed = new ReentrantPriorityQueue();
+for ($i = 0; $i < 64; $i++) {
+    $seed->insert("item-$i", $i);
 }
+$payload = serialize($seed);
 
 ReentrantPriorityQueue::$armed = true;
-$q->insert("outer", 100);
-echo "COUNT_AFTER_OUTER_INSERT=", $q->count(), "\n";
+$q = unserialize($payload);
+echo "COUNT_AFTER_UNSERIALIZE=", $q->count(), "\n";
 
 switch ($trigger) {
     case "serialize":
@@ -43,7 +44,6 @@ switch ($trigger) {
         break;
     case "iterate":
         foreach ($q as $value) {
-            // Exercise the iterator's heap deletion path.
         }
         break;
     case "gc":
