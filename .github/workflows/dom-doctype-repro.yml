@@ -6,7 +6,8 @@ on:
       - 'security-repro/dom-doctype-*'
     paths:
       - 'ext/dom/tests/doctype_legacy_insert_uaf.phpt'
-      - 'ext/dom/tests/doctype_legacy_fragment_reject.phpt'
+      - 'ext/dom/tests/doctype_legacy_fragment_reject.phpt ext/dom/tests/doctype_legacy_multi_node_reject.phpt'
+      - 'ext/dom/tests/doctype_legacy_multi_node_reject.phpt'
       - '.github/workflows/dom-doctype-repro.yml'
   workflow_dispatch:
 
