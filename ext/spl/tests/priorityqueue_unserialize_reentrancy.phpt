@@ -7,7 +7,7 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
     public static bool $armed = false;
 
     public function compare(mixed $priority1 = null, mixed $priority2 = null): int {
-        if (self::$armed) {
+        if (self::$armed && $this->count() === 2) {
             self::$armed = false;
             try {
                 $this->__unserialize(self::$state);
@@ -20,17 +20,20 @@ class ReentrantPriorityQueue extends SplPriorityQueue {
     }
 }
 
-$pqSeed = new SplPriorityQueue();
-$pqSeed->insert("nested", 1);
-ReentrantPriorityQueue::$state = $pqSeed->__serialize();
+$nestedSeed = new SplPriorityQueue();
+$nestedSeed->insert("nested", 1);
+ReentrantPriorityQueue::$state = $nestedSeed->__serialize();
 
-$pq = new ReentrantPriorityQueue();
-$pq->insert("one", 1);
-$pq->insert("two", 2);
+$seed = new ReentrantPriorityQueue();
+$seed->insert("one", 1);
+$seed->insert("two", 2);
+$seed->insert("three", 3);
+$payload = serialize($seed);
+
 ReentrantPriorityQueue::$armed = true;
-$pq->insert("outer", 3);
-echo "PRIORITY_QUEUE_COUNT=", $pq->count(), "\n";
-echo "PRIORITY_QUEUE_SERIALIZE=", (serialize($pq) !== "" ? "OK" : "FAIL"), "\n";
+$q = unserialize($payload);
+echo "PRIORITY_QUEUE_COUNT=", $q->count(), "\n";
+echo "PRIORITY_QUEUE_SERIALIZE=", (serialize($q) !== "" ? "OK" : "FAIL"), "\n";
 ?>
 --EXPECT--
 PRIORITY_QUEUE_NESTED_UNSERIALIZE_REJECTED
