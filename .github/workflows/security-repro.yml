@@ -44,7 +44,7 @@ jobs:
         run: ./buildconf --force
 
       - name: Configure PHP with AddressSanitizer
-        run: ./configure --disable-all --enable-cli --enable-spl --enable-debug --enable-address-sanitizer
+        run: ./configure --disable-all --enable-cli --enable-debug --enable-address-sanitizer
 
       - name: Build PHP
         run: make -j2
@@ -53,7 +53,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:halt_on_error=1 \
+          USE_ZEND_ALLOC=0 ASAN_OPTIONS=detect_leaks=0:abort_on_error=1:halt_on_error=1 \
             sapi/cli/php ext/spl/tests/priorityqueue_unserialize_reentrancy_asan.php \
             > /tmp/priorityqueue-asan.log 2>&1
           status=$?
