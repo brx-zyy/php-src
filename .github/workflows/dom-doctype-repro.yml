@@ -1,0 +1,67 @@
+name: DOM DocumentType legacy insertion ASan reproducer
+
+on:
+  push:
+    branches:
+      - 'security-repro/dom-doctype-legacy-insertion'
+    paths:
+      - 'ext/dom/tests/doctype_legacy_insert_uaf.phpt'
+      - '.github/workflows/dom-doctype-repro.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dom-doctype-repro-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  asan-dom-reproducer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out PHP source
+        uses: actions/checkout@v7
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf bison re2c pkg-config cmake ninja-build
+
+      - name: Build ASan-instrumented libxml2
+        run: |
+          git clone --depth 1 --branch v2.14.5 https://github.com/GNOME/libxml2.git /tmp/libxml2
+          cmake -S /tmp/libxml2 -B /tmp/libxml2/build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_INSTALL_PREFIX=/tmp/libxml2-asan \
+            -DCMAKE_INSTALL_LIBDIR=lib \
+            -DCMAKE_C_FLAGS="-O1 -g -fsanitize=address -fno-omit-frame-pointer" \
+            -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=address" \
+            -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" \
+            -DLIBXML2_WITH_PYTHON=OFF \
+            -DLIBXML2_WITH_TESTS=OFF \
+            -DLIBXML2_WITH_PROGRAMS=OFF \
+            -DLIBXML2_WITH_ICONV=OFF \
+            -DLIBXML2_WITH_ZLIB=OFF \
+            -DLIBXML2_WITH_LZMA=OFF
+          cmake --build /tmp/libxml2/build --parallel 2
+          cmake --install /tmp/libxml2/build
+
+      - name: Configure PHP with DOM and ASan
+        run: |
+          export PKG_CONFIG_PATH=/tmp/libxml2-asan/lib/pkgconfig
+          export LD_LIBRARY_PATH=/tmp/libxml2-asan/lib
+          export CFLAGS="-O1 -g -fsanitize=address -fno-omit-frame-pointer"
+          export LDFLAGS="-fsanitize=address"
+          ./buildconf --force
+          ./configure --disable-all --enable-cli --enable-dom --enable-debug --with-libxml=/tmp/libxml2-asan
+
+      - name: Build PHP
+        run: make -j2
+
+      - name: Run focused PHPT under ASan
+        env:
+          LD_LIBRARY_PATH: /tmp/libxml2-asan/lib
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=1
+        run: sapi/cli/php -n run-tests.php -q ext/dom/tests/doctype_legacy_insert_uaf.phpt
