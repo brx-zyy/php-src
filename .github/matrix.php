@@ -23,7 +23,15 @@ function get_branches() {
     $changed_branches = [];
     foreach (BRANCHES as $branch) {
         $previous_commit_hash = $branch_commit_map[$branch['ref']] ?? null;
-        $current_commit_hash = trim(shell_exec('git rev-parse origin/' . $branch['ref']));
+        $current_commit_hash = shell_exec('git rev-parse --verify --quiet origin/' . escapeshellarg($branch['ref']));
+        if ($current_commit_hash === null) {
+            // Forks may not contain every upstream maintenance branch.
+            continue;
+        }
+        $current_commit_hash = trim($current_commit_hash);
+        if ($current_commit_hash === '') {
+            continue;
+        }
 
         if ($previous_commit_hash !== $current_commit_hash) {
             $changed_branches[] = $branch;
