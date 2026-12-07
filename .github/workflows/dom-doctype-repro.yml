@@ -33,7 +33,14 @@ jobs:
 
       - name: Build ASan-instrumented libxml2
         run: |
-          git clone --depth 1 --branch v2.14.5 https://github.com/GNOME/libxml2.git /tmp/libxml2
+          for attempt in 1 2 3 4 5; do
+            if git clone --depth 1 --branch v2.14.5 https://github.com/GNOME/libxml2.git /tmp/libxml2; then
+              break
+            fi
+            rm -rf /tmp/libxml2
+            sleep 8
+          done
+          test -d /tmp/libxml2/.git
           cmake -S /tmp/libxml2 -B /tmp/libxml2/build -G Ninja \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_INSTALL_PREFIX=/tmp/libxml2-asan \
