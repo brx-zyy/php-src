@@ -82,13 +82,13 @@ try {
         $weak = null;
         $events = [];
         $makeCycle = static function () use (&$weak, &$events): void {
-            $o = new class($events) {
+            $GLOBALS['audit_events'] = [];\n            $o = new class {
                 public mixed $self = null;
-                public function __construct(public array &$events) {}
+                public function __construct() {}
                 public function __destruct() {
-                    $this->events[] = 'destructor-enter';
+                    $GLOBALS['audit_events'][] = 'destructor-enter';
                     Fiber::suspend('audit-suspended');
-                    $this->events[] = 'destructor-resumed';
+                    $GLOBALS['audit_events'][] = 'destructor-resumed';
                 }
             };
             $o->self = $o;
@@ -99,7 +99,7 @@ try {
         $collected = gc_collect_cycles();
         $first = $weak?->get();
         unset($first);
-        $eventsBeforeResume = implode(',', $events);
+        $eventsBeforeResume = implode(',', $GLOBALS['audit_events']);
         report('F-3', 'OBSERVED', 'gc_collect_cycles=' . $collected . '; events=' . $eventsBeforeResume . '; weakref=' . ($weak?->get() ? 'alive' : 'cleared'));
         gc_collect_cycles();
     }
