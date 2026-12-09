@@ -82,7 +82,8 @@ try {
         $weak = null;
         $events = [];
         $makeCycle = static function () use (&$weak, &$events): void {
-            $GLOBALS['audit_events'] = [];\n            $o = new class {
+            $GLOBALS['audit_events'] = [];
+            $o = new class {
                 public mixed $self = null;
                 public function __construct() {}
                 public function __destruct() {
