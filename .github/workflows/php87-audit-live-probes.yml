@@ -1,0 +1,63 @@
+name: PHP 8.7 audit live probes
+
+on:
+  push:
+    branches:
+      - security/php87-audit-live-tests
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: php87-audit-live-probes
+  cancel-in-progress: false
+
+jobs:
+  sanitizer-probes:
+    name: Debug + ASan/UBSan probes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Checkout audited snapshot
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y autoconf bison build-essential pkg-config re2c libxml2-dev
+
+      - name: Configure PHP with sanitizers
+        run: |
+          ./buildconf --force
+          ./configure --enable-debug --enable-address-sanitizer --enable-ubsan --disable-cgi --enable-cli
+
+      - name: Build PHP (limited parallelism)
+        run: make -j2
+
+      - name: Record build identity
+        run: |
+          sapi/cli/php -v
+          sapi/cli/php -r 'printf("PHP_INT_SIZE=%d\n", PHP_INT_SIZE);'
+          git rev-parse HEAD
+
+      - name: Run four isolated audit probes
+        shell: bash
+        env:
+          ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:allocator_may_return_null=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set -o pipefail
+          sapi/cli/php -d zend.assertions=1 security-tests/php87-audit/live-probes.php 2>&1 | tee audit-live-probes.log
+
+      - name: Upload probe output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: php87-audit-live-probes
+          path: |
+            audit-live-probes.log
+          if-no-files-found: warn
+          retention-days: 14
