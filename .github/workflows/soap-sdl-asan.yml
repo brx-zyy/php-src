@@ -1,0 +1,136 @@
+name: SOAP SDL cache ASAN validation
+
+on:
+  push:
+    branches:
+      - security-validation/soap-sdl-asan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  asan-soap-cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CFLAGS: -O1 -g -fsanitize=address -fno-omit-frame-pointer
+      LDFLAGS: -fsanitize=address
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:symbolize=1
+    steps:
+      - name: Check out exact repository revision
+        uses: actions/checkout@v4
+
+      - name: Install PHP build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf bison re2c pkg-config \
+            libxml2-dev libsqlite3-dev libcurl4-openssl-dev libonig-dev \
+            libssl-dev libreadline-dev libzip-dev
+
+      - name: Generate configure script
+        run: ./buildconf --force
+
+      - name: Configure PHP with SOAP and AddressSanitizer
+        run: ./configure --disable-all --enable-cli --enable-soap
+
+      - name: Build PHP CLI
+        run: make -j2
+
+      - name: Confirm SOAP and ASAN runtime
+        run: |
+          sapi/cli/php -v
+          sapi/cli/php -m | grep -i '^soap$'
+          ldd sapi/cli/php | grep -i libasan
+
+      - name: Generate valid WSDL cache and exercise truncated entries
+        run: |
+          cat > /tmp/soap-cache-asan.php <<'PHP'
+          <?php
+          $root = sys_get_temp_dir() . '/soap-sdl-asan-' . getmypid();
+          mkdir($root, 0700, true);
+          $wsdl = $root . '/service.wsdl';
+          file_put_contents($wsdl, <<<'WSDL'
+          <?xml version="1.0"?>
+          <definitions xmlns="http://schemas.xmlsoap.org/wsdl/"
+            xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+            xmlns:tns="urn:asan-test"
+            xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+            targetNamespace="urn:asan-test">
+            <message name="PingRequest"><part name="value" type="xsd:string"/></message>
+            <message name="PingResponse"><part name="result" type="xsd:string"/></message>
+            <portType name="TestPortType">
+              <operation name="Ping">
+                <input message="tns:PingRequest"/>
+                <output message="tns:PingResponse"/>
+              </operation>
+            </portType>
+            <binding name="TestBinding" type="tns:TestPortType">
+              <soap:binding transport="http://schemas.xmlsoap.org/soap/http" style="rpc"/>
+              <operation name="Ping">
+                <soap:operation soapAction="urn:Ping"/>
+                <input><soap:body use="encoded" namespace="urn:asan-test" encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"/></input>
+                <output><soap:body use="encoded" namespace="urn:asan-test" encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"/></output>
+              </operation>
+            </binding>
+            <service name="TestService">
+              <port name="TestPort" binding="tns:TestBinding">
+                <soap:address location="http://127.0.0.1:9/"/>
+              </port>
+            </service>
+          </definitions>
+          WSDL);
+
+          function clientFor(string $wsdl, string $cache): void {
+              ini_set('soap.wsdl_cache_dir', $cache);
+              ini_set('soap.wsdl_cache_enabled', '1');
+              ini_set('soap.wsdl_cache_ttl', '86400');
+              new SoapClient($wsdl, ['cache_wsdl' => WSDL_CACHE_DISK, 'exceptions' => true]);
+          }
+
+          $sizes = [0, 1, 8, 16, 32];
+          foreach ($sizes as $index => $size) {
+              $cache = $root . '/cache-' . $index;
+              mkdir($cache, 0700);
+              clientFor($wsdl, $cache); // Create a genuine cache entry.
+              $entries = glob($cache . '/wsdl-*');
+              if (!$entries) {
+                  fwrite(STDERR, "No SOAP disk cache was generated\n");
+                  exit(2);
+              }
+              $entry = $entries[0];
+              $original = file_get_contents($entry);
+              if ($original === false || strlen($original) < 16) {
+                  fwrite(STDERR, "Generated SOAP cache is unexpectedly short\n");
+                  exit(3);
+              }
+              $truncateTo = min($size, strlen($original));
+              file_put_contents($entry, substr($original, 0, $truncateTo));
+              clearstatcache(true, $entry);
+              try {
+                  clientFor($wsdl, $cache); // Must reject or safely recover from truncation.
+                  echo "TRUNCATION_CASE_OK size={$truncateTo}\n";
+              } catch (Throwable $e) {
+                  echo "TRUNCATION_CASE_EXCEPTION size={$truncateTo}: " . get_class($e) . "\n";
+              }
+          }
+          echo "SOAP cache truncation cases completed\n";
+          PHP
+          sapi/cli/php /tmp/soap-cache-asan.php
+
+      - name: Preserve build and test diagnostics
+        if: always()
+        run: |
+          {
+            echo "Commit: $GITHUB_SHA"
+            echo "Compiler: $(gcc --version | head -1)"
+            echo "PHP: $(sapi/cli/php -v 2>&1 | head -1 || true)"
+            echo "SOAP source: ext/soap/php_sdl.c"
+          } > asan-validation.txt
+      - name: Upload validation diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: soap-sdl-asan-diagnostics
+          path: asan-validation.txt
+          if-no-files-found: warn
